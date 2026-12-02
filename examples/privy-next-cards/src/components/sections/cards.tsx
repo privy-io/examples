@@ -7,6 +7,7 @@ import { useSignUpForCard } from "@privy-io/react-auth/cards";
 import { CARD_CHAINS, type CardEnvironment } from "@/chains";
 import Section from "../reusables/section";
 import { showErrorToast, showSuccessToast } from "../ui/custom-toast";
+import { AgentPaymentStatus } from "./agent-payment-status";
 import type { CardContainerMode } from "./card-container-mode";
 import { CardContainerToggle } from "./card-container-toggle";
 import { CardEnvironmentToggle } from "./card-environment-toggle";
@@ -17,6 +18,7 @@ import { FundingWalletStatus } from "./funding-wallet-status";
 import { getCardSignUpOptions } from "./get-card-sign-up-options";
 import { ProductionCardWarning } from "./production-card-warning";
 import { useActiveCard } from "./use-active-card";
+import { REAL_CHARGE, useAgentPaymentToken } from "./use-agent-payment-token";
 import { useEarnActions } from "./use-earn-actions";
 import { useEarnBalances } from "./use-earn-balances";
 import { useSimulatedCardSpend } from "./use-simulated-card-spend";
@@ -78,6 +80,32 @@ const Cards = () => {
     environment,
     getAccessToken,
   });
+  // Production cards only through the real seller charge, which needs live keys server-side.
+  const showAgentPayments = isSandbox || REAL_CHARGE;
+  const agent = useAgentPaymentToken({
+    cardId: showAgentPayments ? cardId : null,
+    getAccessToken,
+  });
+  const agentActions = showAgentPayments
+    ? [
+        {
+          name:
+            agent.pending === "token"
+              ? "Creating token…"
+              : `Give an agent a ${agent.tokenLabel} token`,
+          function: agent.createToken,
+          disabled: !cardId || agent.pending !== null,
+        },
+        {
+          name:
+            agent.pending === "purchase"
+              ? "Agent paying…"
+              : `Agent buys ${agent.purchaseLabel} with the token${agent.simulated ? " (simulated)" : ""}`,
+          function: agent.buyWithToken,
+          disabled: !agent.token || agent.pending !== null,
+        },
+      ]
+    : [];
 
   const closeView = useCallback(() => setOpenView(null), []);
 
@@ -182,6 +210,7 @@ const Cards = () => {
                   disabled: !canUseEarn,
                 },
               ]),
+          ...agentActions,
         ]}
       >
         <CardEnvironmentToggle
@@ -203,6 +232,9 @@ const Cards = () => {
           totalCards={totalCards}
           earnBalances={earnBalances}
         />
+        {showAgentPayments && (
+          <AgentPaymentStatus token={agent.token} purchase={agent.purchase} />
+        )}
         {!isSandbox && (
           <ProductionCardWarning
             isConfigured={Boolean(PRODUCTION_SPEND_APPROVAL)}
