@@ -39,6 +39,11 @@ Because a replacement leaves the old card behind as `canceled`, a user accumulat
 - [`src/components/sections/modal.tsx`](./src/components/sections/modal.tsx): Centered 440px modal the card views render inside
 - [`src/components/sections/simulate-spend.ts`](./src/components/sections/simulate-spend.ts): Resolves the Privy card id to its Stripe card id, then calls the test-spend route
 - [`src/app/api/test-spend/route.ts`](./src/app/api/test-spend/route.ts): Server-only route that creates and captures a Stripe Issuing test authorization
+- [`src/app/api/agent-token/route.ts`](./src/app/api/agent-token/route.ts) [`src/app/api/agent-purchase/route.ts`](./src/app/api/agent-purchase/route.ts), and [`src/app/api/agent-purchase-simulated/route.ts`](./src/app/api/agent-purchase-simulated/route.ts): Mint a seller-scoped Shared Payment Token from the user's card, then charge it as the seller (live) or simulate that charge (sandbox). See [Agent payments](#agent-payments)
+- [`src/components/sections/use-agent-payment-token.ts`](./src/components/sections/use-agent-payment-token.ts): Drives the two agent payment buttons
+- [`src/server/stripe.ts`](./src/server/stripe.ts): Stripe REST helper, and the live-key guard for the agent routes (`AGENT_TOKEN_ALLOW_LIVE`)
+- [`src/server/agent-token-options.ts`](./src/server/agent-token-options.ts) and [`src/server/privy-user.ts`](./src/server/privy-user.ts): The optional cardholder email and Customer for the token, and the user's email from Privy. See [Agentic tokens](#agentic-tokens)
+- [`src/server/credential-evidence.ts`](./src/server/credential-evidence.ts): Which credential a seller's charge used, from the charge and the card's Issuing authorization
 
 ## Quick start
 
@@ -165,6 +170,69 @@ Notes:
 - **It does not move the balance.** `CardSummaryView` shows the funding wallet's on-chain balance, so a simulated purchase changes the transaction list only. Real settlement pulls the stablecoin through the Bridge spender.
 - Reopen the modal to see the new row — closing it unmounts the view, so opening again refetches.
 - Stripe may **decline** the authorization, since stablecoin-backed cards check funding. A declined authorization still appears in the list, and the toast reports the reason.
+
+## Agent payments
+
+An AI agent can pay with the user's card without ever seeing the card number. The card becomes a [Shared Payment Token](https://docs.stripe.com/agentic-commerce/concepts/shared-payment-tokens) (`spt_…`): a credential only one seller can charge, up to a maximum amount, until it expires. This uses only today's APIs — Privy's card list plus your own Stripe account — so no Privy changes are involved.
+
+In the sandbox, two buttons walk the flow:
+
+1. **Give an agent a $5.00 token** ([`src/app/api/agent-token/route.ts`](./src/app/api/agent-token/route.ts)). The route lists the signed-in user's cards through Privy to get the Stripe card id, then makes two Stripe calls with your key:
+   - `POST /v1/payment_methods` with `type=card` and `card[issuing_card]=ic_…`.
+   - `POST /v1/shared_payment/issued_tokens` with that PaymentMethod, `seller_details[network_business_profile]`, and `usage_limits` (currency, `max_amount`, `expires_at` 10 minutes out).
+2. **Agent buys $2.50 with the token (simulated)** ([`src/app/api/agent-purchase-simulated/route.ts`](./src/app/api/agent-purchase-simulated/route.ts)). In test mode a seller's real charge can't reach Stripe Issuing: Stripe routes a test Issuing card number to Issuing only when the charging account issued the card, and declines it as `incorrect_number` on any other account. So the route does the real parts and simulates the card network:
+   - The seller retrieves the token with its own key (`GET /v1/shared_payment/granted_tokens/spt_…`), which proves the token is scoped to it, and the route checks the token's limits.
+   - It checks the token's PaymentMethod is the signed-in user's card.
+   - It creates the authorization the charge would, with `POST /v1/test_helpers/issuing/authorizations`, so the card's own authorization flow approves or declines it. Fund the card first ("Fund wallet from faucet"), or Bridge declines it as `insufficient_funds`.
+
+   The real seller charge is [`src/app/api/agent-purchase/route.ts`](./src/app/api/agent-purchase/route.ts): a `PaymentIntent` with `payment_method_data[shared_payment_granted_token]=spt_…` and `confirm=true`, made with the seller's key. Stripe enforces the token's limits, so a charge above $5.00, after expiry, or by another seller fails. Use it in live mode. In test mode it fails as described above, and a declined charge still uses the token up.
+
+To enable it, add to `.env.local`:
+
+```env
+STRIPE_SECRET_KEY=sk_test_…               # the account that issues the cards
+AGENT_SELLER_PROFILE=profile_test_…       # the seller's Stripe profile
+AGENT_SELLER_STRIPE_SECRET_KEY=sk_test_…  # the seller's key, to charge the token
+```
+
+The seller has to be a **different Stripe account** from the one issuing the cards. Stripe refuses to issue a token to your own [Stripe profile](https://docs.stripe.com/get-started/account/profile) ("the network_id … is the same as the counterparty network_id"). A second sandbox works: create its profile, then use its profile id and test key. To try only the first button, any other account's seller profile will do.
+
+Your Stripe account also needs preview access that Stripe turns on for you. Contact Stripe to request it:
+
+- Creating PaymentMethods from Issuing cards. Without it Stripe answers `Received unknown parameter: card[issuing_card]`.
+- Shared Payment Tokens enabled for the account.
+- In test mode, Issuing cards accepted for test-mode tokens. Otherwise Stripe only accepts its fixed test card numbers and rejects every Issuing card with `The payment method cannot be used in testmode because it is not a test card.`
+
+Notes:
+
+- **The token route checks ownership.** It takes the browser's Privy access token and only accepts a card id that Privy lists for that user, so one user can't mint tokens on another's card. Never pass an `ic_…` id from the browser straight to Stripe. (The existing test-spend route does take one from the browser; it's a sandbox-only demo affordance.)
+- A real agent would get the token from your server and present it at a merchant's checkout, for example in an [MPP](https://mpp.dev) card payment. The merchant runs the PaymentIntent step with its own key.
+- Like the simulated purchase, the agent's charge is authorized against the card's funding, so it can be declined, and it shows up in the card's transaction list.
+
+### Agentic tokens
+
+A seller's charge can go over Visa with the card's real number (FPAN) or with a Visa **agentic token**, a network token issued for the agent. With the FPAN, Stripe enforces the token's seller, amount and expiry limits, but Visa and the issuer see an ordinary card-not-present charge.
+
+There's no parameter to ask for an agentic token. When you create a Shared Payment Token from a Visa card, Stripe attempts the enrollment itself, with or without a `customer`. Whether the seller's charge then uses the agentic token depends on Stripe-side settings for your account, the seller and the card's BIN; otherwise the charge silently uses the FPAN. Enrollment can also finish asynchronously, so a charge right after the token is minted may still use the FPAN. Test mode never enrolls, so a sandbox never shows an agentic token.
+
+> **⚠️ Live tokens may use your Visa token requestor registration.** Because enrollment happens on every live token from a Visa card, live enrollment can use the issuing account's Visa Token Requestor ID (TRID) if one is registered. Don't create live tokens until Stripe has confirmed your account is set up for live agentic tokens. The agent routes refuse live keys unless `AGENT_TOKEN_ALLOW_LIVE=true`.
+
+Two optional settings, both off by default:
+
+```env
+AGENT_TOKEN_SET_BILLING_EMAIL=true   # send the user's email as the cardholder email
+AGENT_TOKEN_ATTACH_CUSTOMER=true     # name a Customer for the user on the token
+```
+
+- `AGENT_TOKEN_SET_BILLING_EMAIL` reads the user's email from Privy (`GET /api/v1/users/me` with their access token) and sends it as `billing_details[email]` when creating the PaymentMethod. That's where Stripe reads the cardholder email it sends Visa for enrollment; without it, Stripe uses a placeholder. It's off by default because it hasn't been tried together with `card[issuing_card]`. If Stripe rejects the combination, the PaymentMethod error says so.
+- `AGENT_TOKEN_ATTACH_CUSTOMER` finds or creates a Customer on the issuing account, keyed by `metadata[privy_user_id]` among customers with the user's email, and passes `customer` on the token. Enrollment doesn't need it, and doesn't read the Customer's email.
+
+To see which credential paid, set `NEXT_PUBLIC_AGENT_PURCHASE_REAL_CHARGE=true`. **Agent buys** then calls the real seller charge, [`src/app/api/agent-purchase/route.ts`](./src/app/api/agent-purchase/route.ts), instead of the simulation, and the agent buttons also appear for production cards. A real charge only succeeds in live mode, with live `STRIPE_SECRET_KEY` and `AGENT_SELLER_STRIPE_SECRET_KEY` and `AGENT_TOKEN_ALLOW_LIVE=true`. The route expands `latest_charge` and returns the evidence, which the status panel shows as **Paid with: Visa agentic token (network token)** or **plain card number (FPAN)**:
+
+- Seller side: the charge's `payment_method_details.card.network_token.used`.
+- Issuer side: the card's newest Issuing authorization for that amount. A non-null `token` means a network token paid, and `wallet` is reported too. This needs the issuing key (`STRIPE_SECRET_KEY`) and the user's card id, which the route checks belongs to them.
+
+Only booleans, ids and the wallet type are returned. No card number or token credential leaves the server.
 
 ## SDK version
 
