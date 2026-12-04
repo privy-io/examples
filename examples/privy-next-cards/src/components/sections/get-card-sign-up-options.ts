@@ -20,7 +20,7 @@ export const getCardSignUpOptions = async ({
     throw new Error("The existing card is missing its funding wallet, chain, or asset.");
   }
   const chainId = card?.chain_id ?? CARD_CHAINS[environment].id;
-  const asset = card?.asset ?? (environment === "sandbox" ? "path_usd" : "ousd");
+  const asset = card?.asset ?? "ousd";
   const funding = { walletId: card?.wallet_id ?? walletId, chainId, asset };
 
   if (environment === "sandbox") {

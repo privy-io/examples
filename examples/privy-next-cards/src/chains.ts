@@ -1,16 +1,11 @@
 import { tempo, tempoModerato } from "viem/chains";
 
-/**
- * pathUSD, the TIP-20 test stablecoin the faucet hands out on Moderato. This is also the
- * `stablecoinAddress` in the SDK's built-in sandbox spend-approval target for `eip155:42431`, so the
- * card's allowance and the wallet's balance are denominated in the same token.
- */
 export const PATH_USD = "0x20C0000000000000000000000000000000000000" as const;
 
 /**
- * Tempo has no native gas token — fees are paid in a TIP-20 stablecoin. Pinning `feeToken` to the
- * same token the card spends means one faucet top-up covers both the approval transaction and the
- * card, instead of the two-token dance an ETH-gas chain needs.
+ * Tempo has no native gas token — fees are paid in a TIP-20 stablecoin. The faucet sends pathUSD
+ * along with the OUSD the card spends, so one faucet top-up covers both the approval transaction and
+ * the card.
  *
  * Privy sponsors the card's approval transaction (`sponsor: true`), so in practice the fee token only
  * matters on the pre-funded fallback path when sponsorship is unavailable.
@@ -36,7 +31,7 @@ export const CARD_CHAINS: Record<
   sandbox: {
     id: `eip155:${TEMPO_TESTNET.id}`,
     label: TEMPO_TESTNET.name,
-    token: "pathUSD",
+    token: "OUSD",
   },
   production: {
     id: `eip155:${TEMPO_MAINNET.id}`,
