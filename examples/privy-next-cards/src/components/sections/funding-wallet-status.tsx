@@ -85,8 +85,9 @@ export const FundingWalletStatus = ({
         {isSandbox ? (
           <>
             The card spends {token} on {chainLabel} from this wallet. Tempo has
-            no native gas token — fees are paid in the same stablecoin — so one
-            faucet top-up covers both the approval and the card.
+            no native gas token — fees are paid in pathUSD, which the faucet
+            sends along with {token} — so one faucet top-up covers both the
+            approval and the card.
           </>
         ) : (
           <>

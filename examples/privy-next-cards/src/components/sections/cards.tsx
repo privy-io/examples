@@ -29,6 +29,8 @@ const PRODUCTION_SPEND_APPROVAL = (() => {
   return { stablecoinAddress, spenderAddress };
 })();
 
+const SANDBOX_ONLY = process.env.NEXT_PUBLIC_CARD_SANDBOX_ONLY === "true";
+
 const Cards = () => {
   const { user, getAccessToken } = usePrivy();
   const { signUp } = useSignUpForCard();
@@ -184,10 +186,12 @@ const Cards = () => {
               ]),
         ]}
       >
-        <CardEnvironmentToggle
-          value={environment}
-          onChange={switchEnvironment}
-        />
+        {!SANDBOX_ONLY && (
+          <CardEnvironmentToggle
+            value={environment}
+            onChange={switchEnvironment}
+          />
+        )}
         <CardContainerToggle
           value={containerMode}
           onChange={setContainerMode}

@@ -4,7 +4,7 @@ This Next.js example shows how to issue and manage cards for your users with the
 
 It is scaffolded from [`privy-next-starter`](../../privy-next-starter), trimmed down to just the card flow — the wallet, funding, linking, signer, and MFA sections are intentionally removed (opted out under `sectionOverrides` in [`.sync-manifest.json`](../../.sync-manifest.json), so base syncs don't re-add them).
 
-New cards fund from **Tempo** — pathUSD on Tempo Testnet (Moderato) in sandbox, OUSD on Tempo mainnet in production. Signup resumes the newest open card using its existing wallet, chain, and asset, including live Base USDC cards.
+New cards fund from **Tempo** — OUSD on Tempo Testnet (Moderato) in sandbox and on Tempo mainnet in production. Signup resumes the newest open card using its existing wallet, chain, and asset, including live Base USDC cards.
 
 > **⚠️ Production signup needs a spend-approval target.** `SignUpForCardView` grants the card's stablecoin spend allowance to a Bridge spender. The SDK ships built-in targets for sandbox testnets, but not for mainnets — on `environment="production"` it requires a `spendApproval` target naming the stablecoin contract and Bridge spender to approve. This demo selects the target for the existing card, or Tempo OUSD for a new production card, and reports missing configuration before opening signup. See [Environments](#environments).
 
@@ -85,7 +85,7 @@ In the [Privy dashboard](https://dashboard.privy.io), configure the app used by 
 
 ### 5. Fund the wallet
 
-The card spends pathUSD on Tempo Testnet (Moderato) from the user's embedded wallet. Log in and press **Fund wallet from faucet** — Moderato's faucet is the `tempo_fundAddress` JSON-RPC method on the chain's own endpoint, so there is no separate faucet service or API key. See [Funding on Tempo](#funding-on-tempo).
+The card spends OUSD on Tempo Testnet (Moderato) from the user's embedded wallet. Log in and press **Fund wallet from faucet** — Moderato's faucet is the `tempo_fundAddress` JSON-RPC method on the chain's own endpoint, so there is no separate faucet service or API key. See [Funding on Tempo](#funding-on-tempo).
 
 ### 6. Start the development server
 
@@ -99,19 +99,21 @@ Open [http://localhost:3000](http://localhost:3000) in a browser.
 
 A **sandbox / production** toggle sits at the top of the Cards section. It switches the `environment` prop on both card views, the funding chain, and which ledger the card lookup queries. It defaults to sandbox on every load rather than persisting, so you can't land in production by accident.
 
+Set `NEXT_PUBLIC_CARD_SANDBOX_ONLY=true` to hide the toggle and keep the demo on sandbox, for a deployment you share publicly. Hiding the toggle is not access control: the app ID ships to the browser, so point a public deployment at a Privy app with no production card configuration. Leave `STRIPE_SECRET_KEY` unset there unless you accept that anyone can create test authorizations on that Stripe test account's cards (see [Simulating a purchase](#simulating-a-purchase)).
+
 Production needs its own credentials, separate from sandbox: a Bridge production integration with the `cards` endorsement on that live account, and a live Stripe key in the app's production card configuration. Sandbox credentials do not carry over.
 
 |                        | Sandbox                                   | Production                       |
 | ---------------------- | ----------------------------------------- | -------------------------------- |
 | New-card funding chain | Tempo Testnet (Moderato) (`eip155:42431`) | Tempo (`eip155:4217`)            |
-| New-card funding token | pathUSD, from the faucet                  | OUSD, real money                 |
+| New-card funding token | OUSD, from the faucet                     | OUSD, real money                 |
 | Spend approval target  | built in                                  | `spendApproval` prop (see below) |
 | Card signup            | ✅                                        | ✅ once the card's target is set |
 | Card summary           | ✅                                        | ✅                               |
 | Faucet top-up          | ✅                                        | ❌ testnet only                  |
 | Simulated purchase     | ✅                                        | ❌ not possible                  |
 
-**Production needs the spend-approval target.** `SignUpForCardView`'s props are discriminated on `environment`: sandbox resolves the USDC contract and Bridge spender from the SDK's built-in testnet targets and rejects a supplied one, while production **requires** a `spendApproval` — Bridge does not publish its mainnet targets to the SDK, and approving the wrong spender would leave a `ready` card that cannot spend. Passing neither, or passing one on sandbox, is a type error rather than a silently unusable card.
+**Production needs the spend-approval target.** `SignUpForCardView`'s props are discriminated on `environment`: sandbox resolves the stablecoin contract and Bridge spender from the SDK's built-in testnet targets and rejects a supplied one, while production **requires** a `spendApproval` — Bridge does not publish its mainnet targets to the SDK, and approving the wrong spender would leave a `ready` card that cannot spend. Passing neither, or passing one on sandbox, is a type error rather than a silently unusable card.
 
 This demo reads the new-card Tempo OUSD production target from two public env vars:
 
@@ -134,11 +136,11 @@ Missing targets and unsupported chain/asset combinations stop signup with an err
 
 Tempo's fee model differs from an ETH-gas chain in a way that shows up throughout this demo:
 
-- **No native gas token.** Fees are paid in a TIP-20 stablecoin, with automatic conversion between supported tokens. There is no separate "get some ETH for gas" step — one stablecoin balance covers everything. [`src/chains.ts`](./src/chains.ts) pins the sandbox chain's `feeToken` to pathUSD, the same token the card spends, so a single faucet top-up serves both.
+- **No native gas token.** Fees are paid in a TIP-20 stablecoin, with automatic conversion between supported tokens. There is no separate "get some ETH for gas" step — the faucet top-up covers fees too. [`src/chains.ts`](./src/chains.ts) pins the sandbox chain's `feeToken` to pathUSD, which the faucet sends along with the OUSD the card spends, so a single faucet top-up serves both.
 - **The approval is sponsored.** `SignUpForCardView` sends the spend-approval transaction with `sponsor: true` and only falls back to a pre-funded send if sponsorship is unavailable. On the sponsored path the wallet needs no fee balance at all to complete signup — the balance matters for spending.
-- **The faucet is an RPC method.** Moderato exposes `tempo_fundAddress` on its own endpoint (`https://rpc.moderato.tempo.xyz`), which hands out 1M each of pathUSD, AlphaUSD, BetaUSD, and ThetaUSD. **Fund wallet from faucet** calls it through [a route handler](./src/app/api/faucet/route.ts), since the RPC endpoint sends no CORS headers for browsers. There is also a [browser faucet](https://tempo.xyz/developers/docs/quickstart/faucet) if you would rather fund an address by hand.
+- **The faucet is an RPC method.** Moderato exposes `tempo_fundAddress` on its own endpoint (`https://rpc.moderato.tempo.xyz`), which hands out 1M each of OUSD, pathUSD, AlphaUSD, BetaUSD, and ThetaUSD. **Fund wallet from faucet** calls it through [a route handler](./src/app/api/faucet/route.ts), since the RPC endpoint sends no CORS headers for browsers. There is also a [browser faucet](https://tempo.xyz/developers/docs/quickstart/faucet) if you would rather fund an address by hand.
 
-The sandbox spend-approval target the SDK builds in for `eip155:42431` uses pathUSD (`0x20C0…0000`) as its `stablecoinAddress`, which is why that is the token the demo names and the fee token it pins.
+New sandbox cards pass `asset: "ousd"`, so the SDK's built-in target for `eip155:42431` approves OUSD (`0x20c0…74BE`) to Bridge's Moderato OUSD spender. An existing pathUSD sandbox card keeps its own asset and approves pathUSD.
 
 Both Tempo chains and Base mainnet are declared in [`providers.tsx`](./src/providers/providers.tsx) under `supportedChains`. This is not cosmetic: the approval step calls `wallet_switchEthereumChain` to the card's chain before reading the allowance, and an undeclared chain fails that switch with an error that says nothing about chain configuration.
 
