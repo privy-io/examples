@@ -15,6 +15,7 @@ class HomeScreen extends StatefulWidget {
 
 class HomeScreenState extends State<HomeScreen> {
   bool _isPrivyReady = false;
+  String? _initError;
   StreamSubscription<AuthState>? _authSubscription;
 
   @override
@@ -40,6 +41,15 @@ class HomeScreenState extends State<HomeScreen> {
       }
     } catch (e) {
       debugPrint("Error initializing Privy: $e");
+      final message = e.toString();
+      // initState can throw before the first frame, and setState is illegal then.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _initError = message;
+        });
+      });
+      WidgetsBinding.instance.scheduleFrame();
     }
   }
 
@@ -47,19 +57,21 @@ class HomeScreenState extends State<HomeScreen> {
   void _setupAuthListener() {
     // Cancel any existing subscription
     _authSubscription?.cancel();
-    
+
     // Subscribe to auth state changes
     _authSubscription = privyManager.privy.authStateStream.listen((state) {
       debugPrint('Auth state changed: $state');
-      
+
       if (state is Authenticated && mounted) {
         debugPrint('User authenticated: ${state.user.id}');
         // Navigate to authenticated screen
-        navigationManager.navigateToAuthenticatedScreen(context, user: state.user);
+        navigationManager.navigateToAuthenticatedScreen(
+          context,
+          user: state.user,
+        );
       }
     });
   }
-
 
   @override
   void dispose() {
@@ -67,14 +79,34 @@ class HomeScreenState extends State<HomeScreen> {
     _authSubscription?.cancel();
     super.dispose();
   }
-  
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(centerTitle: true, title: const Text("Welcome to Privy")),
       body: Center(
         child:
-            _isPrivyReady
+            _initError != null
+                ? Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        "Privy failed to initialize",
+                        style: Theme.of(context).textTheme.titleLarge,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _initError!,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                )
+                : _isPrivyReady
                 // Main content when Privy is ready
                 ? Column(
                   mainAxisAlignment: MainAxisAlignment.center,
