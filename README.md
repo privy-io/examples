@@ -35,6 +35,7 @@ Focused examples showcasing specific Privy features and integrations.
 | [`privy-next-session-keys`](./examples/privy-next-session-keys)                 | Account abstraction with session keys |
 | [`privy-next-smart-wallets`](./examples/privy-next-smart-wallets)               | Smart wallets starter template        |
 | [`privy-next-solana`](./examples/privy-next-solana)                             | Solana blockchain integration         |
+| [`privy-next-tmmf`](./examples/privy-next-tmmf)                                 | Tokenized money market funds          |
 | [`privy-next-wagmi`](./examples/privy-next-wagmi)                               | Wagmi integration for Ethereum        |
 | [`privy-node-telegram-trading-bot`](./examples/privy-node-telegram-trading-bot) | Telegram trading bot with Solana      |
 | [`privy-react-chrome-extension`](./examples/privy-react-chrome-extension)       | Browser extension implementation      |
