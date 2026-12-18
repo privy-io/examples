@@ -100,7 +100,8 @@ const Tmmf = () => {
         onChainChange={setChain}
       />
       {environment === "production" && <ProductionTmmfWarning />}
-      <div className="w-full max-w-[420px]">
+      {/* The Earn card has no padding of its own: it sits in the app's content column. */}
+      <div className="mx-auto w-full max-w-[480px] rounded-3xl bg-white p-6 shadow-sm">
         {options ? (
           // A new key reads the card's data again in the new environment or chain.
           <TmmfEarnCardView
