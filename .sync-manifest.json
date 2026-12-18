@@ -16,6 +16,7 @@
         "examples/privy-next-session-keys",
         "examples/privy-next-smart-wallets",
         "examples/privy-next-solana",
+        "examples/privy-next-tmmf",
         "examples/privy-next-wagmi"
       ],
       "syncRules": {
@@ -104,6 +105,20 @@
           "src/components/sections/user-object.tsx"
         ],
         "reason": "Cards demo shows only the card signup and summary flow"
+      },
+      "examples/privy-next-tmmf": {
+        "exclude": [
+          "src/components/sections/wallet-actions.tsx",
+          "src/components/sections/create-a-wallet.tsx",
+          "src/components/sections/fund-wallet.tsx",
+          "src/components/sections/link-accounts.tsx",
+          "src/components/sections/unlink-accounts.tsx",
+          "src/components/sections/signers.tsx",
+          "src/components/sections/wallet-management.tsx",
+          "src/components/sections/mfa.tsx",
+          "src/components/sections/user-object.tsx"
+        ],
+        "reason": "TMMF demo shows only the money market fund components"
       }
     }
   }
