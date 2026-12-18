@@ -69,6 +69,7 @@ The [testing guide](https://docs.privy.io/wallets/actions/earn/tokenized-money-m
 Production trades real money. To request production access, see the [TMMF overview](https://docs.privy.io/wallets/actions/earn/tokenized-money-market-funds/overview).
 
 To keep a deployment on the sandbox, set `NEXT_PUBLIC_TMMF_SANDBOX_ONLY=true`. The picker then hides the environment toggle.
+Hiding the toggle is not access control: the app ID ships to the browser. For a public deployment, use an app without production access.
 
 ## Relevant links
 
